@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media print {
+  body {
+    background: #fff !important;
+  }
+  details {
+    break-inside: avoid;
+  }
+  details > div {
+    max-height: none !important;
+  }
+}
