@@ -407,7 +407,15 @@ export function calcular(e: Entrada, ind: Indices): Resultado {
     erros.push("Informe uma data final do cálculo válida.");
     return vazio();
   }
-  if (e.dataJuros && !dataValida(e.dataJuros)) erros.push("Data de início dos juros inválida.");
+  if (e.dataJuros && !dataValida(e.dataJuros)) {
+    erros.push("Data de início dos juros inválida.");
+  } else if (e.dataJuros && e.dataJuros > e.dataFinal) {
+    // Sem esta checagem o cálculo seguiria válido, mas com juros zerados em
+    // todos os períodos (silenciosamente) — erro clássico de digitação.
+    erros.push(
+      `A data de início dos juros (${dataBR(e.dataJuros)}) é posterior à data final do cálculo (${dataBR(e.dataFinal)}).`,
+    );
+  }
   if (e.parcelas.length === 0) erros.push("Informe ao menos um valor principal.");
 
   const checar = (it: Item, rotulo: string) => {

@@ -139,7 +139,7 @@ export default function FormularioCalculo({ form, setForm }: Props) {
           rotuloAdd: "Adicionar valor (ex.: perdas e danos)",
         })}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <Field label="Data final do cálculo" hint="Data até a qual o débito será atualizado.">
+          <Field label="Data final do cálculo" hint="Data de referência do débito (em geral, a data de hoje). A contagem inclui o dia da data-base e não inclui o dia final — o memorial mostra os períodos exatos.">
             <input
               type="date"
               className={inputCls}

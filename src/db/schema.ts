@@ -15,7 +15,7 @@ export const indices = pgTable(
     serie: text("serie").notNull(),
     ref: text("ref").notNull(), // YYYY-MM
     valor: doublePrecision("valor").notNull(), // variação mensal em %
-    atualizadoEm: timestamp("atualizado_em").defaultNow().notNull(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [primaryKey({ columns: [t.serie, t.ref] })],
 );
@@ -27,5 +27,6 @@ export const calculos = pgTable("calculos", {
   processo: text("processo").notNull().default(""),
   entrada: jsonb("entrada").notNull(),
   resumo: jsonb("resumo").notNull(),
-  criadoEm: timestamp("criado_em").defaultNow().notNull(),
+  // timestamptz: evita deslocamento de fuso na exibição no navegador.
+  criadoEm: timestamp("criado_em", { withTimezone: true }).defaultNow().notNull(),
 });
