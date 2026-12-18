@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { type Indices, calcular, normalizarIndices } from "@/lib/calc";
 import { INDICES_EMBUTIDOS } from "@/lib/fallback-indices";
 import { type FormState, formInicial, formParaEntrada, hojeNoForm } from "@/lib/form";
+import { type EstadoSessao, PainelEntrar } from "./Acesso";
 import CalculosSalvos from "./CalculosSalvos";
 import Fundamentos from "./Fundamentos";
 import FormularioCalculo from "./FormularioCalculo";
@@ -42,6 +43,44 @@ export default function Calculadora() {
   const [versaoSalvos, setVersaoSalvos] = useState(0);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [sessao, setSessao] = useState<EstadoSessao>("verificando");
+  const [painelEntrar, setPainelEntrar] = useState(false);
+
+  // Verificação inicial da sessão (callbacks em .then — regra set-state-in-effect).
+  useEffect(() => {
+    let ativo = true;
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
+      .then((j: { configurado: boolean; autenticado: boolean }) => {
+        if (!ativo) return;
+        setSessao(!j.configurado ? "nao-configurado" : j.autenticado ? "com" : "sem");
+      })
+      .catch(() => {
+        if (ativo) setSessao("sem");
+      });
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  const aposEntrar = useCallback(() => {
+    setSessao("com");
+    setPainelEntrar(false);
+    setMsg(null);
+    setVersaoSalvos((v) => v + 1); // recarrega a lista de salvos
+  }, []);
+
+  const sessaoExpirada = useCallback(() => setSessao("sem"), []);
+
+  const sair = useCallback(async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      setSessao("sem");
+      setVersaoSalvos((v) => v + 1);
+      setMsg({ tipo: "ok", texto: "Sessão encerrada." });
+    }
+  }, []);
 
   // data final padrão = hoje (fuso de Brasília), sem efeito que faça setState
   const hoje = useHoje();
@@ -120,6 +159,11 @@ export default function Calculadora() {
 
   const salvar = async () => {
     if (!conv.entrada || !resultado || !valido) return;
+    if (sessao !== "com") {
+      setPainelEntrar(true);
+      setMsg({ tipo: "erro", texto: "Entre na sua conta para salvar o cálculo." });
+      return;
+    }
     const titulo = form.titulo.trim() || window.prompt("Título para salvar o cálculo:")?.trim() || "";
     if (!titulo) return;
     setSalvando(true);
@@ -135,6 +179,12 @@ export default function Calculadora() {
           resumo: { total: resultado.totais.total, dataFinal: conv.entrada.dataFinal },
         }),
       });
+      if (r.status === 401) {
+        // Sessão expirou entre a verificação e o envio.
+        setSessao("sem");
+        setPainelEntrar(true);
+        throw new Error("Sessão expirada — entre novamente para salvar.");
+      }
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? "Falha ao salvar.");
       setForm((f) => ({ ...f, titulo }));
@@ -151,7 +201,7 @@ export default function Calculadora() {
     <div className="min-h-screen">
       <header className="bg-slate-900 text-white print:hidden">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-300">
                 Direito civil · Execução
@@ -161,6 +211,33 @@ export default function Calculadora() {
                 Correção monetária, juros de mora (Selic / taxa legal), honorários e penalidades do art. 523, § 1º, do
                 CPC — conforme CC arts. 389 e 406, Lei 14.905/2024 e Tema 1.368/STJ.
               </p>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              {sessao === "verificando" && <span className="text-xs text-slate-400">Verificando sessão…</span>}
+              {sessao === "nao-configurado" && (
+                <span
+                  title="Defina AUTH_PASSWORD no .env para habilitar cálculos salvos (ver README)"
+                  className="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-medium text-amber-200"
+                >
+                  Salvos não configurados
+                </span>
+              )}
+              {sessao === "sem" && (
+                <button
+                  onClick={() => setPainelEntrar((p) => !p)}
+                  className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-900 shadow hover:bg-slate-100"
+                >
+                  Entrar
+                </button>
+              )}
+              {sessao === "com" && (
+                <button
+                  onClick={() => void sair()}
+                  className="rounded-lg border border-white/25 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-white/10"
+                >
+                  Sair
+                </button>
+              )}
             </div>
           </div>
           <nav className="mt-5 flex gap-1 overflow-x-auto">
@@ -176,6 +253,11 @@ export default function Calculadora() {
               </button>
             ))}
           </nav>
+          {painelEntrar && sessao !== "com" && (
+            <div className="mt-4 max-w-md print:hidden">
+              <PainelEntrar onEntrou={aposEntrar} onFechar={() => setPainelEntrar(false)} />
+            </div>
+          )}
         </div>
       </header>
 
@@ -258,6 +340,9 @@ export default function Calculadora() {
         {aba === "salvos" && (
           <CalculosSalvos
             versao={versaoSalvos}
+            sessao={sessao}
+            onEntrou={aposEntrar}
+            onExpirou={sessaoExpirada}
             onAbrir={(f) => {
               setForm({ ...formInicial(), ...f });
               setAba("calculadora");

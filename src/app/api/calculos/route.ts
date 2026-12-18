@@ -1,6 +1,7 @@
 import { desc } from "drizzle-orm";
 import { db } from "@/db";
 import { calculos } from "@/db/schema";
+import { exigirSessao } from "@/lib/auth";
 import { SalvarCalculoSchema } from "@/lib/schema";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,10 @@ const LIMIT_PADRAO = 100;
 const LIMIT_MAX = 500;
 
 export async function GET(req: Request) {
+  // Protegido: lista cálculos de TODOS os usuários da instância — só com sessão válida.
+  const negado = exigirSessao(req);
+  if (negado) return negado;
+
   try {
     const url = new URL(req.url);
     const limitRaw = Number(url.searchParams.get("limit"));
@@ -39,6 +44,10 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  // Protegido: gravação exige sessão (fail-closed: 503 sem AUTH_PASSWORD).
+  const negado = exigirSessao(req);
+  if (negado) return negado;
+
   try {
     const contentLength = Number(req.headers.get("content-length") ?? 0);
     if (Number.isFinite(contentLength) && contentLength > MAX_BODY) {
