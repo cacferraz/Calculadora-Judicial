@@ -36,20 +36,20 @@ function reqComCookie(token: string | null): Request {
   });
 }
 
-describe("configuração da senha (fail-closed)", () => {
-  it("sem AUTH_PASSWORD nada está configurado", () => {
+describe("configuração da senha (opcional / opt-in)", () => {
+  it("sem AUTH_PASSWORD a autenticação fica desligada (nada é exigido)", () => {
     delete process.env.AUTH_PASSWORD;
     expect(problemaDeConfiguracao()).toContain("AUTH_PASSWORD");
     expect(senhaConfigurada()).toBe(false);
   });
 
-  it("senha curta é tratada como não configurada, com mensagem própria", () => {
+  it("qualquer senha definida habilita a autenticação (sem downgrade silencioso)", () => {
     process.env.AUTH_PASSWORD = "curta";
-    expect(problemaDeConfiguracao()).toContain("muito curto");
-    expect(senhaConfigurada()).toBe(false);
+    expect(problemaDeConfiguracao()).toBeNull();
+    expect(senhaConfigurada()).toBe(true);
   });
 
-  it("senha válida está configurada", () => {
+  it("senha configurada está ativa", () => {
     expect(problemaDeConfiguracao()).toBeNull();
     expect(senhaConfigurada()).toBe(true);
   });
@@ -154,18 +154,18 @@ describe("ehHttps", () => {
 });
 
 describe("exigirSessao (guarda dos endpoints protegidos)", () => {
-  it("503 quando a autenticação não está configurada", () => {
+  it("sem senha configurada libera tudo — nenhuma funcionalidade exige autenticação", () => {
     delete process.env.AUTH_PASSWORD;
-    const r = exigirSessao(reqComCookie(null));
-    expect(r?.status).toBe(503);
+    expect(exigirSessao(reqComCookie(null))).toBeNull();
+    expect(exigirSessao(reqComCookie("qualquer-coisa"))).toBeNull();
   });
 
-  it("401 sem cookie ou com token inválido", () => {
+  it("com senha configurada: 401 sem cookie ou com token inválido", () => {
     expect(exigirSessao(reqComCookie(null))?.status).toBe(401);
     expect(exigirSessao(reqComCookie("v1.1.xxx"))?.status).toBe(401);
   });
 
-  it("libera (null) com sessão válida", () => {
+  it("com senha configurada: libera (null) com sessão válida", () => {
     const token = criarTokenSessao();
     expect(exigirSessao(reqComCookie(token))).toBeNull();
   });

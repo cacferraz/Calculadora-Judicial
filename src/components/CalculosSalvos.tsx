@@ -47,7 +47,9 @@ export default function CalculosSalvos({
   }, []);
 
   useEffect(() => {
-    if (sessao !== "com") return; // sem sessão não busca (evita 401 e protege dados)
+    // "livre" (sem senha configurada) e "com" (sessão ativa) buscam a lista;
+    // "sem"/"verificando" não — evita 401 e mostra o login/carregamento.
+    if (sessao === "sem" || sessao === "verificando") return;
     let ativo = true;
     buscar(limite)
       .then(
@@ -115,14 +117,6 @@ export default function CalculosSalvos({
   };
 
   if (sessao === "verificando") return <p className="text-sm text-slate-500">Carregando…</p>;
-
-  if (sessao === "nao-configurado")
-    return (
-      <Aviso tipo="warn">
-        Cálculos salvos estão desativados nesta instância: defina <code>AUTH_PASSWORD</code> no arquivo{" "}
-        <code>.env</code> (veja o README) e reinicie o servidor.
-      </Aviso>
-    );
 
   if (sessao === "sem")
     return (

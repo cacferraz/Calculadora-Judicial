@@ -53,7 +53,7 @@ export default function Calculadora() {
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status))))
       .then((j: { configurado: boolean; autenticado: boolean }) => {
         if (!ativo) return;
-        setSessao(!j.configurado ? "nao-configurado" : j.autenticado ? "com" : "sem");
+        setSessao(!j.configurado ? "livre" : j.autenticado ? "com" : "sem");
       })
       .catch(() => {
         if (ativo) setSessao("sem");
@@ -159,7 +159,7 @@ export default function Calculadora() {
 
   const salvar = async () => {
     if (!conv.entrada || !resultado || !valido) return;
-    if (sessao !== "com") {
+    if (sessao !== "com" && sessao !== "livre") {
       setPainelEntrar(true);
       setMsg({ tipo: "erro", texto: "Entre na sua conta para salvar o cálculo." });
       return;
@@ -214,14 +214,6 @@ export default function Calculadora() {
             </div>
             <div className="flex items-center gap-2 pt-1">
               {sessao === "verificando" && <span className="text-xs text-slate-400">Verificando sessão…</span>}
-              {sessao === "nao-configurado" && (
-                <span
-                  title="Defina AUTH_PASSWORD no .env para habilitar cálculos salvos (ver README)"
-                  className="rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-medium text-amber-200"
-                >
-                  Salvos não configurados
-                </span>
-              )}
               {sessao === "sem" && (
                 <button
                   onClick={() => setPainelEntrar((p) => !p)}
@@ -253,7 +245,7 @@ export default function Calculadora() {
               </button>
             ))}
           </nav>
-          {painelEntrar && sessao !== "com" && (
+          {painelEntrar && sessao !== "com" && sessao !== "livre" && (
             <div className="mt-4 max-w-md print:hidden">
               <PainelEntrar onEntrou={aposEntrar} onFechar={() => setPainelEntrar(false)} />
             </div>

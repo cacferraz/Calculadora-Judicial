@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { Aviso } from "./ui";
 
-/** Estado da sessão de autenticação da instância. */
-export type EstadoSessao = "verificando" | "nao-configurado" | "sem" | "com";
+/** Estado da sessão de autenticação da instância (`livre` = sem senha configurada, acesso aberto). */
+export type EstadoSessao = "verificando" | "livre" | "sem" | "com";
 
 /**
  * Formulário de login (senha da instância). Auto-contido: em caso de sucesso

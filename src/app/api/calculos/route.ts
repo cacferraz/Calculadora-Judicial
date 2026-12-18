@@ -12,7 +12,8 @@ const LIMIT_PADRAO = 100;
 const LIMIT_MAX = 500;
 
 export async function GET(req: Request) {
-  // Protegido: lista cálculos de TODOS os usuários da instância — só com sessão válida.
+  // Com AUTH_PASSWORD definido, lista cálculos de TODOS os usuários da
+  // instância apenas com sessão válida; sem senha, a instância é aberta.
   const negado = exigirSessao(req);
   if (negado) return negado;
 
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  // Protegido: gravação exige sessão (fail-closed: 503 sem AUTH_PASSWORD).
+  // Protegido quando AUTH_PASSWORD está definido (opt-in); sem senha, abre.
   const negado = exigirSessao(req);
   if (negado) return negado;
 
