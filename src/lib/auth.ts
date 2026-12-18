@@ -1,10 +1,12 @@
 /**
- * Autenticação da instância — senha única via ambiente + cookie de sessão
- * assinado (HMAC-SHA256), sem dependências externas e sem estado no banco.
+ * Autenticação da instância — **opcional**: nenhuma funcionalidade exige
+ * `AUTH_PASSWORD`. Sem senha configurada, a API de cálculos salvos opera
+ * aberta (uso local/confiável). Quando `AUTH_PASSWORD` é definida, os
+ * endpoints protegidos passam a exigir sessão (login + cookie assinado).
  *
  * Decisões de design:
- *  - **Fail-closed**: sem `AUTH_PASSWORD` (ou com menos de 8 caracteres),
- *    os endpoints protegidos respondem 503 — nunca ficam abertos por omissão.
+ *  - **Opt-in**: ausente ou curta demais (< 8 caracteres), a senha desliga
+ *    a autenticação — `exigirSessao` libera sem sessão.
  *  - A chave de assinatura deriva de `AUTH_SECRET` (opcional) e da senha:
  *    trocar/remover a senha invalida todas as sessões existentes.
  *  - Cookie `HttpOnly; SameSite=Lax` (30 dias); `Secure` apenas em HTTPS,
@@ -17,22 +19,23 @@ import crypto from "node:crypto";
 
 export const NOME_COOKIE = "cj_sessao";
 export const VALIDADE_MS = 30 * 24 * 60 * 60 * 1000; // 30 dias
-const TAMANHO_MINIMO_SENHA = 8;
 
-/** Problema de configuração da senha, ou `null` se tudo estiver certo. */
-export function problemaDeConfiguracao(): string | null {
-  const s = process.env.AUTH_PASSWORD;
-  if (!s) {
-    return "AUTH_PASSWORD não configurado. Copie .env.example para .env e defina uma senha (mínimo 8 caracteres).";
-  }
-  if (s.length < TAMANHO_MINIMO_SENHA) {
-    return `AUTH_PASSWORD muito curto: use pelo menos ${TAMANHO_MINIMO_SENHA} caracteres.`;
-  }
-  return null;
+/**
+ * A presença de `AUTH_PASSWORD` (não vazia) liga a autenticação.
+ * Sem ela nada é exigido; com ela, sempre — nunca há "senha definida
+ * mas desativada" (evita downgrade silencioso e bloqueio por senha curta).
+ * Recomenda-se senha forte (ex.: `openssl rand -base64 24`).
+ */
+export function senhaConfigurada(): boolean {
+  return Boolean(process.env.AUTH_PASSWORD);
 }
 
-export function senhaConfigurada(): boolean {
-  return problemaDeConfiguracao() === null;
+/** Explica como habilitar a autenticação, ou `null` se ela estiver ativa. */
+export function problemaDeConfiguracao(): string | null {
+  if (!senhaConfigurada()) {
+    return "Autenticação não habilitada: defina AUTH_PASSWORD no .env para ativá-la.";
+  }
+  return null;
 }
 
 function hash(s: string): Buffer {
@@ -118,12 +121,14 @@ export function montarCookieLimpo(secure: boolean): string {
   return `${NOME_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
 }
 
-/** Guarda no início de handlers protegidos: 503 se não configurado, 401 sem sessão válida. */
+/**
+ * Guarda no início de handlers protegidos.
+ *
+ * Sem senha configurada → `null` (libera: nenhuma funcionalidade exige
+ * autenticação). Com senha configurada → `401` se não houver sessão válida.
+ */
 export function exigirSessao(req: Request): Response | null {
-  const problema = problemaDeConfiguracao();
-  if (problema) {
-    return Response.json({ error: problema }, { status: 503 });
-  }
+  if (!senhaConfigurada()) return null;
   if (!sessaoValida(tokenDaRequisicao(req))) {
     return Response.json({ error: "Autenticação necessária. Entre para continuar." }, { status: 401 });
   }

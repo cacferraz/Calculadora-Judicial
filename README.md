@@ -20,15 +20,16 @@ Ferramenta web de **atualização do valor da causa e de condenações judiciais
 # 1. dependências
 npm install
 
-# 2. ambiente (obrigatório para cálculos salvos — ver "Banco de dados" e "Autenticação")
+# 2. ambiente (apenas para cálculos salvos / autenticação opcional)
 cp .env.example .env
-# edite .env: DATABASE_URL e AUTH_PASSWORD (mínimo 8 caracteres)
+# edite .env: DATABASE_URL (obrigatório p/ salvos) e, se quiser travar
+# a instância com login, AUTH_PASSWORD (opcional — ver "Autenticação")
 
 # 3. desenvolvimento
 npm run dev
 ```
 
-O aplicativo inicia **sem banco de dados**: os índices vêm da base embutida e são atualizados do BCB quando possível. Sem `DATABASE_URL`, a aba "Cálculos salvos" fica indisponível (o `/api/health` responde `{ ok: false }`). Sem `AUTH_PASSWORD`, a API de cálculos salvos responde **503** (*fail-closed* — nunca fica aberta por omissão).
+O aplicativo inicia **sem banco de dados e sem senha**: os índices vêm da base embutida e são atualizados do BCB quando possível. Sem `DATABASE_URL`, a aba "Cálculos salvos" fica indisponível (o `/api/health` responde `{ ok: false }`). **Nenhuma funcionalidade exige `AUTH_PASSWORD`** — defini-la é que *liga* a autenticação nos endpoints de cálculos salvos.
 
 ### Scripts disponíveis
 
@@ -71,18 +72,19 @@ Colunas usadas: `indices` (cache SGS) e `calculos` (cálculos salvos). Os timest
 
 Testes de regressão em `src/lib/calc.test.ts` travam fórmulas e valores de referência — **rode `npm test` antes de alterar qualquer regra de cálculo**.
 
-## Autenticação
+## Autenticação (opcional)
 
-Os endpoints de cálculos salvos (`/api/calculos*`) são protegidos por **senha de instância** + **cookie de sessão assinado**:
+Nada no aplicativo **exige** senha: sem `AUTH_PASSWORD`, os cálculos salvos funcionam abertos (uso local/rede confiável). Ao definir `AUTH_PASSWORD` no `.env`, os endpoints `/api/calculos*` passam a exigir **login + cookie de sessão assinado**:
 
-- **Configuração**: defina `AUTH_PASSWORD` (mínimo 8 caracteres) no `.env`. Opcionalmente `AUTH_SECRET` (chave extra de assinatura dos cookies; se ausente, deriva da senha). **Trocar ou remover a senha invalida todas as sessões.**
-- **Fail-closed**: sem senha configurada, `GET/POST/DELETE /api/calculos*` respondem `503` com instruções — nunca abrem por omissão.
+- **Habilitar**: defina `AUTH_PASSWORD` no `.env` (senha forte recomendada: `openssl rand -base64 24`). Opcionalmente `AUTH_SECRET` (chave extra de assinatura dos cookies; se ausente, deriva da senha). **Trocar ou remover a senha invalida todas as sessões** — e removê-la volta a instância ao modo aberto.
 - **Sessão**: login em `POST /api/auth/login` define cookie `HttpOnly; SameSite=Lax; Max-Age=30d` (`Secure` em HTTPS). Estado consultável em `GET /api/auth/session`; saída via `POST /api/auth/logout`.
 - **Brute force**: após 8 falhas de login do mesmo IP em 15 minutos, `429` até o fim da janela (contador em memória, por instância — melhor esforço, não distribuído).
 - **UI**: botão *Entrar* no cabeçalho; a aba *Cálculos salvos* e o botão *Salvar cálculo* mostram o login quando necessário.
 - `GET /api/indices?refresh=1` (público) tem cooldown de 60 s por instância contra rajadas.
 
-**Limitação por design**: é uma senha única por instância — todos os autenticados veem os mesmos cálculos salvos. Para expor publicamente com isolamento por usuário, acrescente um modelo de contas (tabela `users` + coluna de dono em `calculos`) ou coloque a instância atrás de SSO/reverse proxy com autenticação.
+**Modo aberto (sem `AUTH_PASSWORD`)**: qualquer pessoa que alcance a instância pode listar, criar e excluir os cálculos salvos — use em localhost/rede confiável ou defina a senha.
+
+**Limitação por design (com senha)**: é uma senha única por instância — todos os autenticados veem os mesmos cálculos salvos. Para expor publicamente com isolamento por usuário, acrescente um modelo de contas (tabela `users` + coluna de dono em `calculos`) ou coloque a instância atrás de SSO/reverse proxy com autenticação.
 
 ## Stack
 
@@ -94,4 +96,4 @@ O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda em todo p
 
 ## Licença
 
-Ainda sem licença definida — até que o autor inclua um arquivo `LICENSE`, valem todos os direitos reservados.
+[MIT](./LICENSE) — © 2026 cacferraz.
