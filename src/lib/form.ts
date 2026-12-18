@@ -97,6 +97,10 @@ export function formParaEntrada(f: FormState): { entrada?: Entrada; erro?: strin
   }
   if (!f.dataFinal) return { erro: "Informe a data final do cálculo." };
   if (f.dataJuros && !dataValida(f.dataJuros)) return { erro: "Data de início dos juros inválida." };
+  if (f.dataJuros && f.dataJuros > f.dataFinal)
+    return {
+      erro: `A data de início dos juros (${f.dataJuros.split("-").reverse().join("/")}) é posterior à data final do cálculo.`,
+    };
 
   const num = (s: string, padrao = 0) => {
     const n = parseBR(s);

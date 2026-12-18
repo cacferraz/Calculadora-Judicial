@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { type Indices, calcular, normalizarIndices } from "@/lib/calc";
 import { INDICES_EMBUTIDOS } from "@/lib/fallback-indices";
 import { type FormState, formInicial, formParaEntrada, hojeNoForm } from "@/lib/form";
@@ -20,41 +20,101 @@ const ABAS: { id: Aba; rotulo: string }[] = [
   { id: "fundamentos", rotulo: "Fundamentos" },
 ];
 
+/** Assinatura vazia para useSyncExternalStore (a "fonte externa" é o relógio). */
+const semInscricao = () => () => {};
+
+/** Data de hoje (yyyy-mm-dd, fuso de Brasília) sem causar mismatch de hidratação. */
+function useHoje(): string {
+  return useSyncExternalStore(
+    semInscricao,
+    () => hojeNoForm(),
+    () => "",
+  );
+}
+
 export default function Calculadora() {
   const [aba, setAba] = useState<Aba>("calculadora");
   const [form, setForm] = useState<FormState>(() => formInicial());
   const [indices, setIndices] = useState<Indices>(() => normalizarIndices(INDICES_EMBUTIDOS));
   const [meta, setMeta] = useState<MetaIndices>({ fonte: "embutida", atualizadoEm: null });
-  const [atualizando, setAtualizando] = useState(false);
+  // O carregamento inicial já começa no mount; o indicador parte de `true`.
+  const [atualizando, setAtualizando] = useState(true);
   const [versaoSalvos, setVersaoSalvos] = useState(0);
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
   const [salvando, setSalvando] = useState(false);
 
-  // data final padrão = hoje (fuso de Brasília)
-  useEffect(() => {
-    setForm((f) => (f.dataFinal ? f : { ...f, dataFinal: hojeNoForm() }));
+  // data final padrão = hoje (fuso de Brasília), sem efeito que faça setState
+  const hoje = useHoje();
+  const formEfetivo = useMemo<FormState>(
+    () => (form.dataFinal ? form : { ...form, dataFinal: hoje }),
+    [form, hoje],
+  );
+
+  // `buscarIndices` só busca e retorna os dados; os callbacks com setState
+  // rodam dentro de .then (nunca sincronamente no corpo do efeito),
+  // satisfazendo a regra react-hooks/set-state-in-effect.
+  const buscarIndices = useCallback(async (forcar: boolean) => {
+    const r = await fetch(`/api/indices${forcar ? "?refresh=1" : ""}`, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return (await r.json()) as {
+      dados: Indices;
+      fonte: MetaIndices["fonte"];
+      atualizadoEm: string | null;
+      erro?: string;
+    };
   }, []);
 
-  const carregarIndices = useCallback(async (forcar: boolean) => {
-    setAtualizando(true);
-    try {
-      const r = await fetch(`/api/indices${forcar ? "?refresh=1" : ""}`, { cache: "no-store" });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      const j = await r.json();
-      setIndices(normalizarIndices(j.dados));
-      setMeta({ fonte: j.fonte, atualizadoEm: j.atualizadoEm, erro: j.erro });
-    } catch {
-      setMeta((m) => ({ ...m, erro: "Não foi possível atualizar os índices; usando os dados já carregados." }));
-    } finally {
-      setAtualizando(false);
-    }
+  const aplicarIndices = useCallback((j: Awaited<ReturnType<typeof buscarIndices>>) => {
+    setIndices(normalizarIndices(j.dados));
+    setMeta({ fonte: j.fonte, atualizadoEm: j.atualizadoEm, erro: j.erro });
+  }, []);
+
+  const falhaIndices = useCallback(() => {
+    setMeta((m) => ({ ...m, erro: "Não foi possível atualizar os índices; usando os dados já carregados." }));
   }, []);
 
   useEffect(() => {
-    void carregarIndices(false);
-  }, [carregarIndices]);
+    let ativo = true;
+    buscarIndices(false)
+      .then(
+        (j) => {
+          if (ativo) aplicarIndices(j);
+        },
+        () => {
+          if (ativo) falhaIndices();
+        },
+      )
+      .finally(() => {
+        if (ativo) setAtualizando(false);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [buscarIndices, aplicarIndices, falhaIndices]);
 
-  const conv = useMemo(() => formParaEntrada(form), [form]);
+  // Expande os memoriais durante a impressão e restaura depois.
+  useEffect(() => {
+    const expandir = () => {
+      document.querySelectorAll<HTMLDetailsElement>("details").forEach((d) => {
+        d.dataset.printOpen = d.open ? "1" : "0";
+        d.open = true;
+      });
+    };
+    const restaurar = () => {
+      document.querySelectorAll<HTMLDetailsElement>("details[data-print-open]").forEach((d) => {
+        d.open = d.dataset.printOpen === "1";
+        delete d.dataset.printOpen;
+      });
+    };
+    window.addEventListener("beforeprint", expandir);
+    window.addEventListener("afterprint", restaurar);
+    return () => {
+      window.removeEventListener("beforeprint", expandir);
+      window.removeEventListener("afterprint", restaurar);
+    };
+  }, []);
+
+  const conv = useMemo(() => formParaEntrada(formEfetivo), [formEfetivo]);
   const resultado = useMemo(() => (conv.entrada ? calcular(conv.entrada, indices) : null), [conv, indices]);
   const valido = !!(conv.entrada && resultado && resultado.erros.length === 0);
 
@@ -71,7 +131,7 @@ export default function Calculadora() {
         body: JSON.stringify({
           titulo,
           processo: form.processo,
-          entrada: { ...form, titulo },
+          entrada: { ...formEfetivo, titulo },
           resumo: { total: resultado.totais.total, dataFinal: conv.entrada.dataFinal },
         }),
       });
@@ -123,7 +183,7 @@ export default function Calculadora() {
         {aba === "calculadora" && (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
             <div className="print:hidden">
-              <FormularioCalculo form={form} setForm={setForm} />
+              <FormularioCalculo form={formEfetivo} setForm={setForm} />
             </div>
 
             <aside className="space-y-4">
@@ -185,7 +245,13 @@ export default function Calculadora() {
             indices={indices}
             meta={meta}
             atualizando={atualizando}
-            onAtualizar={() => void carregarIndices(true)}
+            onAtualizar={() => {
+              // handler de evento: setState síncrono aqui é normal
+              setAtualizando(true);
+              buscarIndices(true)
+                .then(aplicarIndices, falhaIndices)
+                .finally(() => setAtualizando(false));
+            }}
           />
         )}
 

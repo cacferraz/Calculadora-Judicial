@@ -174,7 +174,7 @@ function TabelaMemorial({ p }: { p: ParcelaCalculada }) {
           <span className="text-slate-400 transition group-open:rotate-180">▾</span>
         </span>
       </summary>
-      <div className="max-h-[28rem] overflow-auto border-t border-slate-200">
+      <div className="max-h-[28rem] overflow-auto border-t border-slate-200 print:max-h-none print:overflow-visible">
         <table className="w-full min-w-[760px] text-xs">
           <thead className="sticky top-0 bg-slate-100 text-left text-[11px] uppercase tracking-wide text-slate-600">
             <tr>
