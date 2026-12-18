@@ -5,6 +5,9 @@ import { type Indices, type SerieMensal, normalizarIndices } from "./calc";
 import { INDICES_EMBUTIDOS } from "./fallback-indices";
 
 const TTL_MS = 6 * 60 * 60 * 1000;
+/** Intervalo mínimo entre atualizações forçadas (?refresh=1) por instância. */
+const INTERVALO_FORCAR_MS = 60 * 1000;
+let ultimaForcadaEm = 0;
 
 const SERIES = { selic: 4390, ipca: 433, ipca15: 7478 } as const;
 type NomeSerie = keyof typeof SERIES;
@@ -40,6 +43,11 @@ async function buscarSerieBCB(codigo: number): Promise<SerieMensal> {
 }
 
 export async function carregarIndices(forcar = false): Promise<IndicesPayload> {
+  // Cooldown: ?refresh=1 é público, então limitamos a frequência para não
+  // permitir rajadas de chamadas ao BCB e de upserts no banco.
+  if (forcar && Date.now() - ultimaForcadaEm < INTERVALO_FORCAR_MS) forcar = false;
+  if (forcar) ultimaForcadaEm = Date.now();
+
   if (!forcar && memoria && Date.now() - memoria.em < TTL_MS) return memoria.payload;
 
   const dados = clonar(INDICES_EMBUTIDOS);

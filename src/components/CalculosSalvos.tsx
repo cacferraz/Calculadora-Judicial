@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { brl } from "@/lib/calc";
 import type { FormState } from "@/lib/form";
 import { FormStateSchema } from "@/lib/schema";
+import { type EstadoSessao, PainelEntrar } from "./Acesso";
 import { Aviso } from "./ui";
 
 interface Resumo {
@@ -19,9 +20,15 @@ const PASSO = 100;
 
 export default function CalculosSalvos({
   versao,
+  sessao,
+  onEntrou,
+  onExpirou,
   onAbrir,
 }: {
   versao: number;
+  sessao: EstadoSessao;
+  onEntrou: () => void;
+  onExpirou: () => void;
   onAbrir: (f: FormState) => void;
 }) {
   const [lista, setLista] = useState<Resumo[] | null>(null);
@@ -33,31 +40,41 @@ export default function CalculosSalvos({
   // assíncronos do efeito (padrão aceito pela regra set-state-in-effect).
   const buscar = useCallback(async (l: number): Promise<Resumo[]> => {
     const r = await fetch(`/api/calculos?limit=${l}`, { cache: "no-store" });
+    if (r.status === 401) throw new Error("__401__");
     const j = await r.json();
     if (!r.ok) throw new Error(j.error ?? "Falha ao carregar.");
     return j.calculos as Resumo[];
   }, []);
 
   useEffect(() => {
+    if (sessao !== "com") return; // sem sessão não busca (evita 401 e protege dados)
     let ativo = true;
     buscar(limite)
-      .then((c) => {
-        if (ativo) {
-          setLista(c);
-          setErro(null);
-        }
-      })
-      .catch((e) => {
-        if (ativo) setErro(e instanceof Error ? e.message : "Falha ao carregar.");
-      });
+      .then(
+        (c) => {
+          if (ativo) {
+            setLista(c);
+            setErro(null);
+          }
+        },
+        (e) => {
+          if (!ativo) return;
+          if (e instanceof Error && e.message === "__401__") onExpirou();
+          else setErro(e instanceof Error ? e.message : "Falha ao carregar.");
+        },
+      );
     return () => {
       ativo = false;
     };
-  }, [buscar, limite, versao, recarga]);
+  }, [buscar, limite, versao, recarga, sessao, onExpirou]);
 
   const abrir = async (id: number) => {
     try {
       const r = await fetch(`/api/calculos/${id}`);
+      if (r.status === 401) {
+        onExpirou();
+        return;
+      }
       const j = await r.json();
       if (!r.ok) {
         setErro(j.error ?? "Falha ao abrir.");
@@ -81,6 +98,10 @@ export default function CalculosSalvos({
     if (!confirm("Excluir este cálculo salvo?")) return;
     try {
       const r = await fetch(`/api/calculos/${id}`, { method: "DELETE" });
+      if (r.status === 401) {
+        onExpirou();
+        return;
+      }
       if (!r.ok) {
         const j = await r.json().catch(() => null);
         setErro(j?.error ?? "Falha ao excluir o cálculo.");
@@ -92,6 +113,25 @@ export default function CalculosSalvos({
       setErro("Falha ao excluir o cálculo.");
     }
   };
+
+  if (sessao === "verificando") return <p className="text-sm text-slate-500">Carregando…</p>;
+
+  if (sessao === "nao-configurado")
+    return (
+      <Aviso tipo="warn">
+        Cálculos salvos estão desativados nesta instância: defina <code>AUTH_PASSWORD</code> no arquivo{" "}
+        <code>.env</code> (veja o README) e reinicie o servidor.
+      </Aviso>
+    );
+
+  if (sessao === "sem")
+    return (
+      <PainelEntrar
+        onEntrou={onEntrou}
+        titulo="Cálculos salvos"
+        descricao="Entre com a senha desta instância para ver, abrir e excluir os cálculos salvos."
+      />
+    );
 
   if (!lista)
     return erro ? (

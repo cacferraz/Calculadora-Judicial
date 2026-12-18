@@ -1,10 +1,14 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { calculos } from "@/db/schema";
+import { exigirSessao } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const negado = exigirSessao(req);
+  if (negado) return negado;
+
   const { id } = await params;
   const n = Number(id);
   if (!Number.isInteger(n)) return Response.json({ error: "ID inválido." }, { status: 400 });
@@ -17,7 +21,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   }
 }
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const negado = exigirSessao(req);
+  if (negado) return negado;
+
   const { id } = await params;
   const n = Number(id);
   if (!Number.isInteger(n)) return Response.json({ error: "ID inválido." }, { status: 400 });

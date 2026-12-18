@@ -20,14 +20,15 @@ Ferramenta web de **atualização do valor da causa e de condenações judiciais
 # 1. dependências
 npm install
 
-# 2. ambiente (opcional — ver "Banco de dados" abaixo)
+# 2. ambiente (obrigatório para cálculos salvos — ver "Banco de dados" e "Autenticação")
 cp .env.example .env
+# edite .env: DATABASE_URL e AUTH_PASSWORD (mínimo 8 caracteres)
 
 # 3. desenvolvimento
 npm run dev
 ```
 
-O aplicativo inicia **sem banco de dados**: os índices vêm da base embutida e são atualizados do BCB quando possível. Sem `DATABASE_URL`, apenas a aba "Cálculos salvos" fica indisponível (o `/api/health` responde `{ ok: false }`).
+O aplicativo inicia **sem banco de dados**: os índices vêm da base embutida e são atualizados do BCB quando possível. Sem `DATABASE_URL`, a aba "Cálculos salvos" fica indisponível (o `/api/health` responde `{ ok: false }`). Sem `AUTH_PASSWORD`, a API de cálculos salvos responde **503** (*fail-closed* — nunca fica aberta por omissão).
 
 ### Scripts disponíveis
 
@@ -70,12 +71,18 @@ Colunas usadas: `indices` (cache SGS) e `calculos` (cálculos salvos). Os timest
 
 Testes de regressão em `src/lib/calc.test.ts` travam fórmulas e valores de referência — **rode `npm test` antes de alterar qualquer regra de cálculo**.
 
-## Segurança e privacidade (importante)
+## Autenticação
 
-⚠️ A API de cálculos salvos **não tem autenticação**: qualquer pessoa que alcance a instância pode listar, criar e excluir cálculos (títulos e números de processo são dados sensíveis).
+Os endpoints de cálculos salvos (`/api/calculos*`) são protegidos por **senha de instância** + **cookie de sessão assinado**:
 
-- Para uso pessoal/localhost ou atrás de SSO/reverse proxy com autenticação: ok.
-- **Não exponha publicamente sem adicionar autenticação** (ou troque o armazenamento por `localStorage` no cliente).
+- **Configuração**: defina `AUTH_PASSWORD` (mínimo 8 caracteres) no `.env`. Opcionalmente `AUTH_SECRET` (chave extra de assinatura dos cookies; se ausente, deriva da senha). **Trocar ou remover a senha invalida todas as sessões.**
+- **Fail-closed**: sem senha configurada, `GET/POST/DELETE /api/calculos*` respondem `503` com instruções — nunca abrem por omissão.
+- **Sessão**: login em `POST /api/auth/login` define cookie `HttpOnly; SameSite=Lax; Max-Age=30d` (`Secure` em HTTPS). Estado consultável em `GET /api/auth/session`; saída via `POST /api/auth/logout`.
+- **Brute force**: após 8 falhas de login do mesmo IP em 15 minutos, `429` até o fim da janela (contador em memória, por instância — melhor esforço, não distribuído).
+- **UI**: botão *Entrar* no cabeçalho; a aba *Cálculos salvos* e o botão *Salvar cálculo* mostram o login quando necessário.
+- `GET /api/indices?refresh=1` (público) tem cooldown de 60 s por instância contra rajadas.
+
+**Limitação por design**: é uma senha única por instância — todos os autenticados veem os mesmos cálculos salvos. Para expor publicamente com isolamento por usuário, acrescente um modelo de contas (tabela `users` + coluna de dono em `calculos`) ou coloque a instância atrás de SSO/reverse proxy com autenticação.
 
 ## Stack
 
